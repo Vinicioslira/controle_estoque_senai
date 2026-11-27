@@ -2,151 +2,276 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
 
+import '../config/api_config.dart';
 import '../models/material.dart';
 
 class EstoqueService extends ChangeNotifier {
   static final EstoqueService instancia = EstoqueService();
 
-  static const String chaveMateriais = 'materiais_estoque';
-
   final List<MaterialEstoque> materiais = [];
 
   bool carregado = false;
 
-  // Carregar materiais salvos
+  // Carregar materiais da API
   Future<void> carregarMateriais() async {
     if (carregado) return;
 
-    final prefs = await SharedPreferences.getInstance();
+    try {
+      final resposta = await http.get(
+        Uri.parse(ApiConfig.materiais),
+      );
 
-    final dados = prefs.getString(chaveMateriais);
+      if (resposta.statusCode == 200) {
+        final List<dynamic> lista = jsonDecode(resposta.body);
 
-    if (dados != null) {
-      final List<dynamic> lista = jsonDecode(dados);
+        materiais.clear();
 
-      materiais.clear();
+        for (final item in lista) {
+          materiais.add(
+            MaterialEstoque.fromJson(
+              Map<String, dynamic>.from(item),
+            ),
+          );
+        }
 
-      for (final item in lista) {
-        materiais.add(
-          MaterialEstoque.fromJson(
-            Map<String, dynamic>.from(item),
-          ),
+        carregado = true;
+        notifyListeners();
+      } else {
+        throw Exception(
+          'Erro ao carregar materiais: ${resposta.statusCode}',
         );
       }
+    } catch (e) {
+      debugPrint('Erro ao conectar com a API: $e');
+      rethrow;
     }
-
-    carregado = true;
-    notifyListeners();
   }
 
-  // Salvar materiais
-  Future<void> salvarMateriais() async {
-    final prefs = await SharedPreferences.getInstance();
-
-    final dados = jsonEncode(
-      materiais.map((material) => material.toJson()).toList(),
-    );
-
-    await prefs.setString(chaveMateriais, dados);
-  }
-
-  // Cadastrar material
+  // Cadastrar material na API
   Future<void> cadastrarMaterial({
     required String nome,
     required int quantidade,
     required int quantidadeMinima,
   }) async {
-    final material = MaterialEstoque(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
-      nome: nome,
-      quantidade: quantidade,
-      quantidadeMinima: quantidadeMinima,
+    final resposta = await http.post(
+      Uri.parse(ApiConfig.materiais),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'nome': nome,
+        'quantidade': quantidade,
+        'quantidadeMinima': quantidadeMinima,
+      }),
     );
 
-    materiais.add(material);
+    if (resposta.statusCode == 200 ||
+        resposta.statusCode == 201) {
+      final material = MaterialEstoque.fromJson(
+        jsonDecode(resposta.body),
+      );
 
-    await salvarMateriais();
-    notifyListeners();
-  }
-  // Editar material
-Future<bool> editarMaterial({
-  required String id,
-  required String nome,
-  required int quantidadeMinima,
-}) async {
-  final material = buscarMaterial(id);
-
-  if (material == null ||
-      nome.trim().isEmpty ||
-      quantidadeMinima < 0) {
-    return false;
-  }
-
-  material.nome = nome.trim();
-
-  // Atualiza somente a quantidade mínima.
-  // A quantidade atual permanece preservada.
-  // 
-  // IMPORTANTE: esta linha exige que quantidadeMinima
-  // deixe de ser final no modelo MaterialEstoque.
-  material.quantidadeMinima = quantidadeMinima;
-
-  await salvarMateriais();
-  notifyListeners();
-
-  return true;
-}
-
-// Excluir material
-Future<bool> excluirMaterial(String id) async {
-  final material = buscarMaterial(id);
-
-  if (material == null) {
-    return false;
-  }
-
-  materiais.remove(material);
-
-  await salvarMateriais();
-  notifyListeners();
-
-  return true;
-}
-
-  // Registrar entrada
-  Future<bool> registrarEntrada(String id, int quantidade) async {
-    final material = buscarMaterial(id);
-
-    if (material == null || quantidade <= 0) {
-      return false;
+      materiais.add(material);
+      notifyListeners();
+    } else {
+      throw Exception(
+        'Erro ao cadastrar material: ${resposta.statusCode}',
+      );
     }
-
-    material.quantidade += quantidade;
-
-    await salvarMateriais();
-    notifyListeners();
-
-    return true;
   }
 
-  // Registrar saída
-  Future<bool> registrarSaida(String id, int quantidade) async {
+  // Editar material na API
+  Future<bool> editarMaterial({
+    required String id,
+    required String nome,
+    required int quantidadeMinima,
+  }) async {
     final material = buscarMaterial(id);
 
     if (material == null ||
-        quantidade <= 0 ||
-        quantidade > material.quantidade) {
+        nome.trim().isEmpty ||
+        quantidadeMinima < 0) {
       return false;
     }
 
-    material.quantidade -= quantidade;
+    final resposta = await http.put(
+      Uri.parse('${ApiConfig.materiais}/$id'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'nome': nome.trim(),
+        'quantidade': material.quantidade,
+        'quantidadeMinima': quantidadeMinima,
+      }),
+    );
 
-    await salvarMateriais();
-    notifyListeners();
+    if (resposta.statusCode == 200) {
+      final atualizado = MaterialEstoque.fromJson(
+        jsonDecode(resposta.body),
+      );
 
-    return true;
+      final indice = materiais.indexWhere((m) => m.id == id);
+      materiais[indice] = atualizado;
+
+      notifyListeners();
+      return true;
+    }
+
+    return false;
+  }
+
+  // Excluir material da API
+  Future<bool> excluirMaterial(String id) async {
+    final resposta = await http.delete(
+      Uri.parse('${ApiConfig.materiais}/$id'),
+    );
+
+    if (resposta.statusCode == 200 ||
+        resposta.statusCode == 204) {
+      materiais.removeWhere((m) => m.id == id);
+      notifyListeners();
+      return true;
+    }
+
+    return false;
+  }
+
+  // Registrar entrada pela API
+  Future<bool> registrarEntrada(
+    String id,
+    int quantidade, {
+    required String funcionario,
+  }) async {
+    return registrarMovimentacao(
+      id,
+      quantidade,
+      'ENTRADA',
+      funcionario,
+    );
+  }
+
+  // Registrar saída pela API
+  Future<bool> registrarSaida(
+    String id,
+    int quantidade, {
+    required String funcionario,
+  }) async {
+    return registrarMovimentacao(
+      id,
+      quantidade,
+      'SAIDA',
+      funcionario,
+    );
+  }
+
+  // Enviar movimentação para o backend
+  Future<bool> registrarMovimentacao(
+    String id,
+    int quantidade,
+    String tipo,
+    String funcionario,
+  ) async {
+    if (quantidade <= 0) return false;
+
+    try {
+      final resposta = await http.post(
+        Uri.parse(ApiConfig.movimentacoes),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'materialId': int.parse(id),
+          'tipo': tipo,
+          'quantidade': quantidade,
+          'funcionario': funcionario,
+          'data': DateTime.now().toIso8601String(),
+        }),
+      );
+
+      if (resposta.statusCode == 200 ||
+          resposta.statusCode == 201) {
+        await recarregarMateriais();
+        return true;
+      }
+
+      debugPrint(
+        'Erro ao registrar movimentação: ${resposta.statusCode} '
+        '${resposta.body}',
+      );
+
+      return false;
+    } catch (e) {
+      debugPrint('Erro na movimentação: $e');
+      return false;
+    }
+  }
+
+  // Recarregar materiais da API
+  Future<void> recarregarMateriais() async {
+    try {
+      final resposta = await http.get(
+        Uri.parse(ApiConfig.materiais),
+      );
+
+      if (resposta.statusCode == 200) {
+        final List<dynamic> lista = jsonDecode(resposta.body);
+
+        materiais.clear();
+
+        for (final item in lista) {
+          materiais.add(
+            MaterialEstoque.fromJson(
+              Map<String, dynamic>.from(item),
+            ),
+          );
+        }
+
+        carregado = true;
+        notifyListeners();
+      } else {
+        throw Exception('Erro ao recarregar materiais.');
+      }
+    } catch (e) {
+      debugPrint('Erro ao atualizar estoque: $e');
+      rethrow;
+    }
+  }
+
+  // Carregar histórico de movimentações da API
+  Future<List<Map<String, dynamic>>> carregarMovimentacoes() async {
+    final resposta = await http.get(
+      Uri.parse(ApiConfig.movimentacoes),
+    );
+
+    if (resposta.statusCode == 200) {
+      final List<dynamic> lista = jsonDecode(resposta.body);
+
+      return lista.map((item) {
+        final movimentacao = Map<String, dynamic>.from(item);
+
+        final data = DateTime.tryParse(
+          movimentacao['data'].toString(),
+        );
+
+        final dataFormatada = data == null
+            ? ''
+            : '${data.day.toString().padLeft(2, '0')}/'
+              '${data.month.toString().padLeft(2, '0')}/'
+              '${data.year} '
+              '${data.hour.toString().padLeft(2, '0')}:'
+              '${data.minute.toString().padLeft(2, '0')}';
+
+        return {
+          ...movimentacao,
+          'tipo': movimentacao['tipo'] == 'ENTRADA'
+              ? 'Entrada'
+              : 'Saída',
+          'data': dataFormatada,
+          'dataISO': data?.toIso8601String() ?? '',
+        };
+      }).toList();
+    }
+
+    throw Exception(
+      'Erro ao carregar movimentações: ${resposta.statusCode}',
+    );
   }
 
   // Buscar material

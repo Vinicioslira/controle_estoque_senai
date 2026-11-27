@@ -1,155 +1,134 @@
-📦 Controle de Estoque SENAI
+# 📦 Controle de Estoque SENAI
 
-Sistema de gerenciamento e controle de estoque desenvolvido com Flutter e Dart, como projeto acadêmico da disciplina de Dispositivos Móveis.
+Aplicativo de gerenciamento de estoque desenvolvido como projeto acadêmico do SENAI, utilizando Flutter, Java Spring Boot e MySQL.
 
-O objetivo da aplicação é facilitar o gerenciamento de materiais, funcionários e movimentações de estoque, oferecendo uma interface intuitiva e organizada.
+## 📋 Sobre o projeto
 
-🎯 Objetivo do projeto
+O Controle de Estoque SENAI foi desenvolvido para facilitar o gerenciamento de materiais, permitindo registrar entradas e saídas, acompanhar quantidades disponíveis e consultar o histórico de movimentações.
 
-Desenvolver uma aplicação para auxiliar no controle de estoque, permitindo cadastrar materiais, acompanhar quantidades disponíveis, registrar entradas e saídas, consultar históricos e gerar relatórios.
+O projeto utiliza uma arquitetura com aplicativo Flutter integrado a um backend Java por meio de uma API REST, com persistência dos dados em MySQL.
 
-🛠️ Tecnologias utilizadas
+## 🚀 Funcionalidades
 
-Flutter: framework utilizado no desenvolvimento da aplicação.
+- Cadastro de funcionários e login.
+- Cadastro de materiais.
+- Edição e exclusão de materiais.
+- Consulta de materiais em estoque.
+- Registro de entradas e saídas.
+- Validação de quantidade disponível.
+- Bloqueio de saídas superiores ao estoque.
+- Histórico de movimentações.
+- Gráfico de entradas e saídas.
+- Atualização do estoque integrada ao banco de dados.
 
-Dart: linguagem de programação.
+## 🛠️ Tecnologias utilizadas
 
-SharedPreferences: armazenamento local de informações.
+| Tecnologia | Aplicação |
+|---|---|
+| Flutter | Desenvolvimento do aplicativo |
+| Dart | Linguagem do aplicativo |
+| Java 21 | Desenvolvimento do backend |
+| Spring Boot | API REST |
+| MySQL | Banco de dados |
+| Maven | Gerenciamento de dependências |
 
-JSON: estruturação e armazenamento dos dados.
+## 📁 Estrutura do projeto
 
-PDF: geração de relatórios.
+```text
+controle_estoque_senai/
+│
+├── lib/
+│   ├── config/
+│   ├── models/
+│   ├── screens/
+│   ├── services/
+│   └── main.dart
+│
+├── controle-estoque/
+│   ├── src/
+│   │   ├── main/
+│   │   │   ├── java/
+│   │   │   └── resources/
+│   │   └── test/
+│   ├── pom.xml
+│   └── mvnw
+│
+├── pubspec.yaml
+└── README.md
+```
 
-Git e GitHub: versionamento e publicação do projeto.
+## ⚙️ Como executar o projeto
 
-🚀 Funcionalidades
+### 1. Pré-requisitos
 
-🔐 1. Login
+- Flutter instalado.
+- Java JDK 21.
+- MySQL instalado e em execução.
+- Google Chrome ou dispositivo compatível.
 
-Autenticação de funcionários.
+### 2. Configurar o banco de dados
 
-Validação de usuário e senha.
+Crie o banco de dados MySQL:
 
-Acesso ao sistema mediante credenciais cadastradas.
+```sql
+CREATE DATABASE controle_estoque_senai;
+```
 
-👤 2. Cadastro de funcionários
+Dentro da pasta `controle-estoque`, crie o arquivo `application-local.properties` com suas configurações locais do MySQL:
 
-Cadastro de nome completo.
+```properties
+spring.datasource.url=jdbc:mysql://localhost:3306/controle_estoque_senai?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Sao_Paulo
+spring.datasource.username=SEU_USUARIO
+spring.datasource.password=SUA_SENHA
+spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
+```
 
-Criação de nome de usuário e senha.
+Substitua os valores de usuário e senha pelas suas credenciais locais.
 
-Confirmação de senha.
+**Importante:** esse arquivo não deve ser enviado ao GitHub.
 
-Validação de campos obrigatórios.
+### 3. Executar o backend
 
-Verificação de usuários duplicados.
+Abra um terminal na pasta `controle-estoque` e execute:
 
-🏠 3. Tela principal
+```powershell
+.\mvnw.cmd spring-boot:run
+```
 
-Navegação entre as funcionalidades.
+O backend será iniciado na porta 8080.
 
-Identificação do funcionário conectado.
+### 4. Executar o aplicativo Flutter
 
-Acesso às principais áreas do sistema.
+Em outro terminal, na pasta principal do projeto, execute:
 
-📦 4. Gerenciamento de estoque
+```powershell
+flutter pub get
+flutter run -d chrome --web-port 5000
+```
 
-Cadastro de materiais.
+O aplicativo será aberto no Google Chrome.
 
-Edição e exclusão de materiais.
+## 🔗 Comunicação entre as aplicações
 
-Consulta de quantidades disponíveis.
+O aplicativo Flutter se comunica com o backend Java por meio de requisições HTTP utilizando uma API REST.
 
-Definição de quantidade mínima.
+Principais rotas:
 
-Pesquisa de materiais.
+| Método | Endpoint | Descrição |
+|---|---|---|
+| GET | `/api/materiais` | Listar materiais |
+| POST | `/api/materiais` | Cadastrar material |
+| PUT | `/api/materiais/{id}` | Editar material |
+| DELETE | `/api/materiais/{id}` | Excluir material |
+| GET | `/api/movimentacoes` | Consultar movimentações |
+| POST | `/api/movimentacoes` | Registrar movimentação |
 
-Identificação de estoque baixo ou zerado.
+## 🎯 Objetivo acadêmico
 
-Indicadores de estoque.
+Aplicar conhecimentos de desenvolvimento mobile, programação orientada a objetos, integração entre frontend e backend, desenvolvimento de APIs REST e banco de dados relacional.
 
-Gráfico de entradas e saídas.
+---
 
-🔄 5. Movimentações
+**Projeto acadêmico — SENAI**
 
-Registro de entradas de materiais.
-
-Registro de saídas de materiais.
-
-Atualização automática das quantidades.
-
-Validação para impedir saídas superiores ao estoque disponível.
-
-Histórico de movimentações.
-
-📊 6. Histórico e relatórios
-
-Consulta das movimentações.
-
-Pesquisa e filtragem de registros.
-
-Filtro por período de datas.
-
-Exportação de relatórios em PDF.
-
-🔎 7. Detalhes dos materiais
-
-Visualização individual dos materiais.
-
-Quantidade disponível.
-
-Quantidade mínima.
-
-Situação atual do estoque.
-
-Histórico de movimentações do material.
-
-⚙️ 8. Perfil do funcionário
-
-Identificação do funcionário conectado.
-
-Visualização das informações do usuário.
-
-Opção de logout.
-
-Confirmação antes de sair da conta.
-
-💾 Armazenamento de dados
-
-A aplicação utiliza o pacote SharedPreferences para armazenar informações localmente no navegador, na versão Web.
-
-Os dados armazenados incluem:
-
-Funcionários cadastrados.
-
-Materiais registrados.
-
-Quantidades disponíveis.
-
-Histórico de movimentações.
-
-A persistência depende do armazenamento local do navegador e da utilização da mesma origem da aplicação. Os dados não são sincronizados entre diferentes dispositivos.
-
-🎨 Identidade visual
-
-A interface utiliza uma identidade visual inspirada no SENAI, com predominância das cores:
-
-🔴 Vermelho.
-
-⚪ Branco.
-
-⚫ Preto.
-
-O objetivo é proporcionar uma experiência visual organizada, intuitiva e funcional.
-
-▶️ Como executar o projeto
-
-Pré-requisitos
-
-Flutter instalado.
-
-Dart SDK.
-
-Visual Studio Code ou outra IDE compatível.
-
-Google Chrome.
+Desenvolvido para fins educacionais e de aprendizado em desenvolvimento de software.

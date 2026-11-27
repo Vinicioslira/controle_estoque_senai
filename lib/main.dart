@@ -7,11 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/principal_screen.dart';
 import 'services/estoque_service.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-
-  await EstoqueService.instancia.carregarMateriais();
-
   runApp(const ControleEstoqueApp());
 }
 
@@ -83,6 +80,48 @@ class _LoginScreenState extends State<LoginScreen> {
   bool mostrarSenha = false;
   bool carregando = false;
 
+  // Controle da conexão com o backend
+  bool verificandoApi = true;
+  bool apiDisponivel = false;
+
+  @override
+  void initState() {
+    super.initState();
+    verificarConexao();
+  }
+
+  // ======================================================
+  // VERIFICAR CONEXÃO COM A API
+  // ======================================================
+
+  Future<void> verificarConexao() async {
+    if (!mounted) return;
+
+    setState(() {
+      verificandoApi = true;
+    });
+
+    try {
+      await EstoqueService.instancia.carregarMateriais();
+
+      if (!mounted) return;
+
+      setState(() {
+        apiDisponivel = true;
+        verificandoApi = false;
+      });
+    } catch (e) {
+      debugPrint('Erro ao conectar com a API: $e');
+
+      if (!mounted) return;
+
+      setState(() {
+        apiDisponivel = false;
+        verificandoApi = false;
+      });
+    }
+  }
+
   void mensagem(String texto, {bool erro = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -92,12 +131,24 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  // ======================================================
+  // ENTRAR NO SISTEMA
+  // ======================================================
+
   Future<void> entrar() async {
     final usuario = usuarioController.text.trim().toLowerCase();
     final senha = senhaController.text;
 
     if (usuario.isEmpty || senha.isEmpty) {
       mensagem('Preencha todos os campos.', erro: true);
+      return;
+    }
+
+    if (!apiDisponivel) {
+      mensagem(
+        'Servidor indisponível. Tente novamente a conexão.',
+        erro: true,
+      );
       return;
     }
 
@@ -141,7 +192,9 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       );
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Erro no login: $e');
+
       if (!mounted) return;
 
       setState(() {
@@ -152,7 +205,10 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  // Cadastro agora é uma tela separada, não um AlertDialog.
+  // ======================================================
+  // CADASTRAR FUNCIONÁRIO
+  // ======================================================
+
   Future<void> cadastrarUsuario() async {
     final resultado = await Navigator.push<bool>(
       context,
@@ -174,6 +230,10 @@ class _LoginScreenState extends State<LoginScreen> {
     senhaController.dispose();
     super.dispose();
   }
+
+  // ======================================================
+  // CONSTRUÇÃO DA TELA
+  // ======================================================
 
   @override
   Widget build(BuildContext context) {
@@ -199,6 +259,7 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                // CABEÇALHO
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(
@@ -252,11 +313,68 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
 
+                // FORMULÁRIO
                 Padding(
                   padding: const EdgeInsets.all(28),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // AVISO DE CONEXÃO
+                      if (verificandoApi || !apiDisponivel)
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 20),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: verificandoApi
+                                ? Colors.orange.shade50
+                                : Colors.red.shade50,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: verificandoApi
+                                  ? Colors.orange
+                                  : Colors.red,
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    verificandoApi
+                                        ? Icons.sync
+                                        : Icons.cloud_off,
+                                    color: verificandoApi
+                                        ? Colors.orange.shade900
+                                        : Colors.red.shade900,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      verificandoApi
+                                          ? 'Verificando conexão com o servidor...'
+                                          : 'Servidor indisponível. Verifique se o backend está ligado.',
+                                      style: TextStyle(
+                                        color: verificandoApi
+                                            ? Colors.orange.shade900
+                                            : Colors.red.shade900,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (!verificandoApi)
+                                TextButton.icon(
+                                  onPressed: verificarConexao,
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Tentar novamente'),
+                                ),
+                            ],
+                          ),
+                        ),
+
                       const Text(
                         'Bem-vindo!',
                         style: TextStyle(
@@ -497,9 +615,10 @@ class _CadastroFuncionarioScreenState
 
       if (!mounted) return;
 
-      // Retorna à tela de login informando que o cadastro foi salvo.
       Navigator.pop(context, true);
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Erro ao salvar cadastro: $e');
+
       if (!mounted) return;
 
       setState(() {
@@ -722,5 +841,3 @@ class _CadastroFuncionarioScreenState
     );
   }
 }
-
-

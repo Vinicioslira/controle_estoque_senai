@@ -30,7 +30,7 @@ class MaterialEstoque {
   // Criar material a partir de JSON
   factory MaterialEstoque.fromJson(Map<String, dynamic> json) {
     return MaterialEstoque(
-      id: json['id'] as String,
+      id: json['id'].toString(),
       nome: json['nome'] as String,
       quantidade: json['quantidade'] as int,
       quantidadeMinima: json['quantidadeMinima'] as int,

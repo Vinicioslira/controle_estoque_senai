@@ -1,8 +1,5 @@
 
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/estoque_service.dart';
 import '../models/material.dart';
@@ -17,7 +14,6 @@ class EstoqueScreen extends StatefulWidget {
 
 class _EstoqueScreenState extends State<EstoqueScreen> {
   static const Color vermelho = Color(0xFFE30613);
-  static const String chaveHistorico = 'historico_movimentacoes';
 
   final EstoqueService service = EstoqueService.instancia;
 
@@ -37,33 +33,21 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
     service.addListener(atualizarResumo);
   }
 
+  // Agora o resumo é carregado diretamente da API Spring Boot.
   Future<Map<String, int>> carregarResumoMovimentacoes() async {
-    final prefs = await SharedPreferences.getInstance();
-    final dados = prefs.getString(chaveHistorico);
+    final lista = await service.carregarMovimentacoes();
 
     int entradas = 0;
     int saidas = 0;
 
-    if (dados != null) {
-      try {
-        final lista = jsonDecode(dados);
+    for (final item in lista) {
+      final quantidade =
+          int.tryParse(item['quantidade']?.toString() ?? '') ?? 0;
 
-        if (lista is List) {
-          for (final item in lista) {
-            if (item is! Map) continue;
-
-            final quantidade =
-                int.tryParse(item['quantidade']?.toString() ?? '') ?? 0;
-
-            if (item['tipo'] == 'Entrada') {
-              entradas += quantidade;
-            } else if (item['tipo'] == 'Saída') {
-              saidas += quantidade;
-            }
-          }
-        }
-      } catch (_) {
-        // Mantém os valores zerados se o histórico estiver inválido.
+      if (item['tipo'] == 'Entrada') {
+        entradas += quantidade;
+      } else if (item['tipo'] == 'Saída') {
+        saidas += quantidade;
       }
     }
 
@@ -79,6 +63,17 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
     setState(() {
       resumoFuture = carregarResumoMovimentacoes();
     });
+  }
+
+  void mostrarMensagem(String mensagem, {bool erro = false}) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(mensagem),
+        backgroundColor: erro ? Colors.red : Colors.green,
+      ),
+    );
   }
 
   @override
@@ -115,18 +110,27 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
                 foregroundColor: Colors.white,
               ),
               onPressed: () async {
-                final sucesso =
-                    await service.excluirMaterial(material.id);
+                try {
+                  final sucesso =
+                      await service.excluirMaterial(material.id);
 
-                if (!mounted || !contexto.mounted) return;
+                  if (!mounted || !contexto.mounted) return;
 
-                if (sucesso) {
-                  Navigator.pop(contexto);
+                  if (sucesso) {
+                    Navigator.pop(contexto);
+                    mostrarMensagem('Material excluído com sucesso!');
+                  } else {
+                    mostrarMensagem(
+                      'Não foi possível excluir o material.',
+                      erro: true,
+                    );
+                  }
+                } catch (e) {
+                  if (!mounted || !contexto.mounted) return;
 
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Material excluído com sucesso!'),
-                    ),
+                  mostrarMensagem(
+                    'Erro ao excluir. Verifique a conexão com o servidor.',
+                    erro: true,
                   );
                 }
               },
@@ -142,12 +146,15 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
     nomeController.text = material.nome;
     minimoController.text = material.quantidadeMinima.toString();
 
+    final formKey = GlobalKey<FormState>();
+
     showDialog(
       context: context,
       builder: (contexto) {
         return AlertDialog(
           title: const Text('Editar material'),
           content: Form(
+            key: formKey,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -172,6 +179,15 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
                     labelText: 'Quantidade mínima',
                     border: OutlineInputBorder(),
                   ),
+                  validator: (valor) {
+                    final numero = int.tryParse(valor ?? '');
+
+                    if (numero == null || numero < 0) {
+                      return 'Informe uma quantidade válida';
+                    }
+
+                    return null;
+                  },
                 ),
               ],
             ),
@@ -185,33 +201,35 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
             ),
             ElevatedButton(
               onPressed: () async {
-                final nome = nomeController.text.trim();
-                final minimo = int.tryParse(minimoController.text);
+                if (!formKey.currentState!.validate()) return;
 
-                if (nome.isEmpty || minimo == null || minimo < 0) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Preencha os campos corretamente.'),
-                    ),
+                try {
+                  final sucesso = await service.editarMaterial(
+                    id: material.id,
+                    nome: nomeController.text.trim(),
+                    quantidadeMinima:
+                        int.parse(minimoController.text),
                   );
-                  return;
-                }
 
-                final sucesso = await service.editarMaterial(
-                  id: material.id,
-                  nome: nome,
-                  quantidadeMinima: minimo,
-                );
+                  if (!mounted || !contexto.mounted) return;
 
-                if (!mounted || !contexto.mounted) return;
+                  if (sucesso) {
+                    Navigator.pop(contexto);
+                    mostrarMensagem(
+                      'Material atualizado com sucesso!',
+                    );
+                  } else {
+                    mostrarMensagem(
+                      'Não foi possível atualizar o material.',
+                      erro: true,
+                    );
+                  }
+                } catch (e) {
+                  if (!mounted || !contexto.mounted) return;
 
-                if (sucesso) {
-                  Navigator.pop(contexto);
-
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Material atualizado com sucesso!'),
-                    ),
+                  mostrarMensagem(
+                    'Erro ao atualizar. Verifique a conexão com o servidor.',
+                    erro: true,
                   );
                 }
               },
@@ -229,89 +247,136 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
     final resultado = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Cadastrar material'),
-          content: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextFormField(
-                    controller: nomeController,
-                    decoration: const InputDecoration(
-                      labelText: 'Nome do material',
-                      hintText: 'Ex.: Papel A4',
-                    ),
-                    validator: (valor) {
-                      if (valor == null || valor.trim().isEmpty) {
-                        return 'Informe o nome do material';
-                      }
-                      return null;
-                    },
+        bool cadastrando = false;
+
+        return StatefulBuilder(
+          builder: (contexto, atualizarDialogo) {
+            return AlertDialog(
+              title: const Text('Cadastrar material'),
+              content: Form(
+                key: formKey,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextFormField(
+                        controller: nomeController,
+                        decoration: const InputDecoration(
+                          labelText: 'Nome do material',
+                          hintText: 'Ex.: Papel A4',
+                        ),
+                        validator: (valor) {
+                          if (valor == null || valor.trim().isEmpty) {
+                            return 'Informe o nome do material';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: quantidadeController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Quantidade inicial',
+                        ),
+                        validator: (valor) {
+                          final numero = int.tryParse(valor ?? '');
+
+                          if (numero == null || numero < 0) {
+                            return 'Informe uma quantidade válida';
+                          }
+
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: minimoController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Quantidade mínima',
+                        ),
+                        validator: (valor) {
+                          final numero = int.tryParse(valor ?? '');
+
+                          if (numero == null || numero < 0) {
+                            return 'Informe um mínimo válido';
+                          }
+
+                          return null;
+                        },
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: quantidadeController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Quantidade inicial',
-                    ),
-                    validator: (valor) {
-                      final numero = int.tryParse(valor ?? '');
-                      if (numero == null || numero < 0) {
-                        return 'Informe uma quantidade válida';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: minimoController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Quantidade mínima',
-                    ),
-                    validator: (valor) {
-                      final numero = int.tryParse(valor ?? '');
-                      if (numero == null || numero < 0) {
-                        return 'Informe um mínimo válido';
-                      }
-                      return null;
-                    },
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, false);
-              },
-              child: const Text('Cancelar'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: vermelho,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () async {
-                if (!formKey.currentState!.validate()) return;
+              actions: [
+                TextButton(
+                  onPressed: cadastrando
+                      ? null
+                      : () {
+                          Navigator.pop(dialogContext, false);
+                        },
+                  child: const Text('Cancelar'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: vermelho,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: cadastrando
+                      ? null
+                      : () async {
+                          if (!formKey.currentState!.validate()) {
+                            return;
+                          }
 
-                await service.cadastrarMaterial(
-                  nome: nomeController.text.trim(),
-                  quantidade: int.parse(quantidadeController.text),
-                  quantidadeMinima: int.parse(minimoController.text),
-                );
+                          atualizarDialogo(() {
+                            cadastrando = true;
+                          });
 
-                if (!dialogContext.mounted) return;
+                          try {
+                            await service.cadastrarMaterial(
+                              nome: nomeController.text.trim(),
+                              quantidade:
+                                  int.parse(quantidadeController.text),
+                              quantidadeMinima:
+                                  int.parse(minimoController.text),
+                            );
 
-                Navigator.pop(dialogContext, true);
-              },
-              child: const Text('Cadastrar'),
-            ),
-          ],
+                            if (!dialogContext.mounted) return;
+
+                            Navigator.pop(dialogContext, true);
+                          } catch (e) {
+                            if (!mounted || !dialogContext.mounted) return;
+
+                           atualizarDialogo(() {
+                          cadastrando = false;
+                           });
+                             ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Erro ao cadastrar. Verifique se o servidor está ligado.',
+                                ),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                          }
+                        },
+                  child: cadastrando
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Cadastrar'),
+                ),
+              ],
+            );
+          },
         );
       },
     );
@@ -322,7 +387,8 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
       nomeController.clear();
       quantidadeController.clear();
       minimoController.clear();
-      setState(() {});
+
+      mostrarMensagem('Material cadastrado com sucesso!');
     }
   }
 
@@ -332,6 +398,7 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
     } else if (material.estoqueBaixo) {
       return Colors.orange;
     }
+
     return Colors.green;
   }
 
@@ -341,6 +408,7 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
     } else if (material.estoqueBaixo) {
       return 'Estoque baixo';
     }
+
     return 'Estoque normal';
   }
 
@@ -355,6 +423,34 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
               padding: EdgeInsets.all(24),
               child: Center(
                 child: CircularProgressIndicator(),
+              ),
+            ),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return Card(
+            color: Colors.white,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                children: [
+                  const Icon(
+                    Icons.cloud_off,
+                    color: Colors.red,
+                    size: 35,
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Não foi possível carregar as movimentações.',
+                    textAlign: TextAlign.center,
+                  ),
+                  TextButton.icon(
+                    onPressed: atualizarResumo,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Tentar novamente'),
+                  ),
+                ],
               ),
             ),
           );
@@ -528,7 +624,8 @@ class _EstoqueScreenState extends State<EstoqueScreen> {
                     ),
                     IndicadorEstoque(
                       titulo: 'Estoque baixo',
-                      quantidade: '${service.materiaisComEstoqueBaixo}',
+                      quantidade:
+                          '${service.materiaisComEstoqueBaixo}',
                       icone: Icons.warning_amber,
                     ),
                     IndicadorEstoque(
